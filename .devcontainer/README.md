@@ -1,7 +1,7 @@
 # Dev container
 
 A Fedora image in two stages: `toolchain` has GCC, Clang (libstdc++ and libc++), CMake, Ninja, clangd, clang-format,
-clang-tidy and gdb, and is what CI uses; `dev` adds the Claude Code CLI and a non-root user for VS Code.
+clang-tidy and gdb, and is what CI uses; `dev` adds the Claude Code CLI, the GitHub CLI (`gh`) and a non-root user for VS Code.
 [CONTRIBUTING.md](../CONTRIBUTING.md) explains how to use it.
 
 The podman run flags:

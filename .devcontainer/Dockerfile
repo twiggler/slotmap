@@ -16,7 +16,8 @@ RUN dnf install -y --setopt=install_weak_deps=False \
 
 FROM toolchain AS dev
 
-RUN dnf install -y --setopt=install_weak_deps=False nodejs npm \
+# gh: the host's git config, which VS Code copies in, uses it as credential helper; also used to check CI.
+RUN dnf install -y --setopt=install_weak_deps=False nodejs npm gh \
 	&& dnf clean all
 
 # Claude Code CLI, pinned. Auto-updates are disabled via DISABLE_AUTOUPDATER in devcontainer.json.

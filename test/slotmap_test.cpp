@@ -267,6 +267,11 @@ TYPED_TEST(SlotmapTest, WorksWithStdRanges) {
 	static_assert(std::ranges::bidirectional_range<const TSlotmap>);
 	static_assert(std::ranges::bidirectional_range<FilteredRange> && std::ranges::view<FilteredRange>);
 	static_assert(std::ranges::borrowed_range<FilteredRange>);
+	// Raw iteration visits every slot and is random access, as in v1; skipping free slots can only step.
+	static_assert(std::random_access_iterator<typename TSlotmap::iterator>);
+	static_assert(std::random_access_iterator<typename TSlotmap::const_iterator>);
+	static_assert(std::ranges::random_access_range<TSlotmap> && std::ranges::random_access_range<const TSlotmap>);
+	static_assert(!std::random_access_iterator<std::ranges::iterator_t<FilteredRange>>);
 
 	TSlotmap slotmap(8);
 	std::vector<typename TSlotmap::Id> ids;
@@ -288,6 +293,28 @@ TYPED_TEST(SlotmapTest, WorksWithStdRanges) {
 
 	typename TSlotmap::const_iterator first = slotmap.begin();
 	EXPECT_TRUE(first == slotmap.begin());
+}
+
+TYPED_TEST(SlotmapTest, RawIterationIsRandomAccess) {
+	using TSlotmap = TypeParam;
+	using T = typename TSlotmap::value_type;
+	TSlotmap slotmap(8);
+	for (int n : { 5, 3, 7, 1 })
+		slotmap.push(makeValue<T>(n));
+
+	const auto begin = slotmap.begin();
+	EXPECT_EQ(slotmap.end() - begin, 4);
+	EXPECT_EQ(begin[2], makeValue<T>(7));
+	EXPECT_EQ(*(begin + 3), makeValue<T>(1));
+	EXPECT_EQ(*(slotmap.end() - 1), makeValue<T>(1));
+	EXPECT_TRUE(begin < begin + 1);
+
+	const TSlotmap& constSlotmap = slotmap;
+	EXPECT_EQ(constSlotmap.begin()[1], makeValue<T>(3));
+
+	std::ranges::sort(slotmap);
+	EXPECT_TRUE(std::ranges::is_sorted(slotmap));
+	EXPECT_EQ(slotmap.begin()[0], makeValue<T>(1));
 }
 
 TYPED_TEST(SlotmapTest, IteratesConstSlotmap) {

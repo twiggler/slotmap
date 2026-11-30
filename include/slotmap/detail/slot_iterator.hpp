@@ -1,5 +1,6 @@
 #pragma once
 
+#include <compare>
 #include <cstddef>
 #include <iterator>
 #include <memory>
@@ -89,17 +90,22 @@ struct SkipAdvance {
 	}
 };
 
-// Bidirectional iterator over the values of a slotmap. Map is the slotmap type, const-qualified for a
-// const iterator. Only the index differs between iterators of the same range, so only it is compared.
+// Iterator over the values of a slotmap. Map is the slotmap type, const-qualified for a const iterator. Only the
+// index differs between iterators of the same range, so only it is compared.
+//
+// Raw iteration visits every slot, so it is random access: moving n slots is index arithmetic. Iteration that skips
+// free slots is bidirectional, because how far the next live slot is depends on the slots in between.
 template<class Map, class Advance>
 class SlotIterator {
+	static constexpr bool RandomAccess = std::is_same_v<Advance, RawAdvance>;
+
 public:
 	using reference = decltype(SlotmapAccess::storage(std::declval<Map&>()).value(std::size_t{}));
 	using value_type = std::remove_cvref_t<reference>;
 	using pointer = std::add_pointer_t<reference>;
 	using difference_type = std::ptrdiff_t;
-	using iterator_category = std::bidirectional_iterator_tag;
-	using iterator_concept = std::bidirectional_iterator_tag;
+	using iterator_category = std::conditional_t<RandomAccess, std::random_access_iterator_tag, std::bidirectional_iterator_tag>;
+	using iterator_concept = iterator_category;
 
 	SlotIterator() = default;
 
@@ -153,6 +159,55 @@ public:
 
 	friend bool operator==(const SlotIterator& a, const SlotIterator& b) {
 		return a._index == b._index;
+	}
+
+	SlotIterator& operator+=(difference_type n)
+		requires RandomAccess
+	{
+		_index = static_cast<std::size_t>(static_cast<difference_type>(_index) + n);
+		return *this;
+	}
+
+	SlotIterator& operator-=(difference_type n)
+		requires RandomAccess
+	{
+		return *this += -n;
+	}
+
+	friend SlotIterator operator+(SlotIterator it, difference_type n)
+		requires RandomAccess
+	{
+		return it += n;
+	}
+
+	friend SlotIterator operator+(difference_type n, SlotIterator it)
+		requires RandomAccess
+	{
+		return it += n;
+	}
+
+	friend SlotIterator operator-(SlotIterator it, difference_type n)
+		requires RandomAccess
+	{
+		return it -= n;
+	}
+
+	friend difference_type operator-(const SlotIterator& a, const SlotIterator& b)
+		requires RandomAccess
+	{
+		return static_cast<difference_type>(a._index) - static_cast<difference_type>(b._index);
+	}
+
+	reference operator[](difference_type n) const
+		requires RandomAccess
+	{
+		return *(*this + n);
+	}
+
+	friend std::strong_ordering operator<=>(const SlotIterator& a, const SlotIterator& b)
+		requires RandomAccess
+	{
+		return a._index <=> b._index;
 	}
 
 	// Slot index the iterator points at.

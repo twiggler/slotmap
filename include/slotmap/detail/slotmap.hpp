@@ -46,7 +46,7 @@ struct Id {
 		return { 0, 0 };
 	}
 
-	static Id free(UInt index) {
+	static constexpr Id free(UInt index) {
 		return { index, 0 };
 	}
 

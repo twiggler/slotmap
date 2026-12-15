@@ -123,6 +123,70 @@ TYPED_TEST(SlotmapTest, DecrementSkipsFreeRun) {
 	EXPECT_EQ(*it, makeValue<T>(1));
 }
 
+// Elements may be freed during filtered iteration, the current one or ones further on; freed elements are not
+// visited. Here every element in a slot that is a multiple of 4 frees the three elements after it, and every element
+// in a slot that is a multiple of 3 frees itself, so that freed slots join runs on either side.
+TYPED_TEST(SlotmapTest, FreesWhileIterating) {
+	using TSlotmap = TypeParam;
+	using T = typename TSlotmap::value_type;
+	constexpr std::size_t count = 100;
+	TSlotmap slotmap(count);
+	std::vector<typename TSlotmap::Id> ids;
+	ids.reserve(count);
+	for (std::size_t slot = 0; slot < count; slot++)
+		ids.push_back(slotmap.push(makeValue<T>(static_cast<int>(slot))));
+
+	const auto freedBy = [&](std::size_t slot) {
+		std::vector<std::size_t> freed;
+		if (slot % 4 == 0)
+			for (auto next = slot + 1; next < std::min(slot + 4, count); next++)
+				freed.push_back(next);
+		if (slot % 3 == 0)
+			freed.push_back(slot);
+		return freed;
+	};
+
+	std::vector<std::size_t> expected;
+	std::vector<bool> isFree(count);
+	for (std::size_t slot = 0; slot < count; slot++)
+		if (!isFree[slot]) {
+			expected.push_back(slot);
+			for (auto freed : freedBy(slot))
+				isFree[freed] = true;
+		}
+
+	std::vector<std::size_t> visited;
+	for (auto& element : make_filtered(slotmap)) {
+		const auto slot = static_cast<std::size_t>(slotmap.id(element).index);
+		visited.push_back(slot);
+		for (auto freed : freedBy(slot))
+			slotmap.free(ids[freed]);
+	}
+	EXPECT_EQ(visited, expected);
+}
+
+// An iterator whose element was freed still steps to the live elements on either side; here the freed element joins
+// the runs of free slots around it into one.
+TYPED_TEST(SlotmapTest, StepsFromFreedElement) {
+	using TSlotmap = TypeParam;
+	using T = typename TSlotmap::value_type;
+	TSlotmap slotmap(10);
+	std::vector<typename TSlotmap::Id> ids;
+	ids.reserve(10);
+	for (int n = 0; n < 10; n++)
+		ids.push_back(slotmap.push(makeValue<T>(n)));
+	for (auto slot : { 2, 3, 4, 6, 7, 8 })
+		slotmap.free(ids[slot]);
+
+	auto filtered = make_filtered(slotmap);
+	auto forward = std::ranges::find(filtered, makeValue<T>(5));
+	ASSERT_NE(forward, filtered.end());
+	auto backward = forward;
+	slotmap.free(ids[5]);
+	EXPECT_EQ(*++forward, makeValue<T>(9));
+	EXPECT_EQ(*--backward, makeValue<T>(1));
+}
+
 enum class FreeBy : std::uint8_t { Id, Reference };
 
 // One step of an exploration: a push, or freeing the element in `slot`.

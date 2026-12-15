@@ -83,8 +83,12 @@ struct IdCheckAdvance {
 	}
 };
 
-// Jumps over runs of free slots using the skipfield, where both ends of a run hold its length.
-// The skipfield has a sentinel entry at index top, which is never part of a run.
+// Jumps over runs of free slots using the skipfield, where the first slot of a run holds its length and the others
+// their position in it, counting from 2, so that both ends hold the length. The skipfield has a sentinel entry at
+// index top, which is never part of a run.
+//
+// The iterator's own slot may have been freed since it got there, joining a run. Its entry then tells where that run
+// starts, and the run's first entry where it ends.
 struct SkipAdvance {
 	using State = NoState;
 
@@ -93,13 +97,27 @@ struct SkipAdvance {
 	}
 
 	static std::size_t next(const auto& map, std::size_t index, std::size_t /*end*/, State& /*state*/) {
+		const auto& skipfield = SlotmapAccess::occupancy(map);
+		if (skipfield[index] != 0) {
+			const auto start = runStart(skipfield, index);
+			return start + skipfield[start];
+		}
 		index++;
-		return index + SlotmapAccess::occupancy(map)[index];
+		return index + skipfield[index];
 	}
 
 	static std::size_t prev(const auto& map, std::size_t index, State& /*state*/) {
+		const auto& skipfield = SlotmapAccess::occupancy(map);
+		if (skipfield[index] != 0)
+			return runStart(skipfield, index) - 1;
 		index--;
-		return index - SlotmapAccess::occupancy(map)[index];
+		return index - skipfield[index];
+	}
+
+private:
+	// The first slot of the run that holds the free slot `index`: that slot itself, unless the one before is free.
+	static std::size_t runStart(const auto& skipfield, std::size_t index) {
+		return index > 0 && skipfield[index - 1] != 0 ? index - skipfield[index] + 1 : index;
 	}
 };
 

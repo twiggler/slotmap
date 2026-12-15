@@ -1,7 +1,7 @@
 #pragma once
 
-#include "skipfield/nullskipfield.hpp"
-#include "skipfield/skipfield.hpp"
+#include "occupancy/nullskipfield.hpp"
+#include "occupancy/skipfield.hpp"
 #include "storage/aggregate.hpp"
 #include "storage/segregate.hpp"
 
@@ -71,8 +71,9 @@ private:
 	}
 };
 
+// The occupancy policy tracks which slots are live, for iterators that skip free ones.
 template<bool UseSkipfield, template<class...> class Vector, unsigned IdBits, unsigned GenerationBits>
-struct SelectSkipfield {
+struct SelectOccupancy {
 	using UInt = typename Id<IdBits, GenerationBits>::UInt;
 	using type = std::conditional_t<UseSkipfield, Skipfield<Vector<UInt>>, NullSkipfield<Vector<UInt>>>;
 };

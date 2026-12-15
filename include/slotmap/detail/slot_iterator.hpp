@@ -17,8 +17,8 @@ struct SlotmapAccess {
 	}
 
 	template<class Map>
-	static const auto& skipfield(const Map& map) {
-		return map._skipfield;
+	static const auto& occupancy(const Map& map) {
+		return map._occupancy;
 	}
 
 	template<class Map>
@@ -76,17 +76,17 @@ struct IdCheckAdvance {
 // The skipfield has a sentinel entry at index top, which is never part of a run.
 struct SkipAdvance {
 	static std::size_t first(const auto& map, std::size_t /*end*/) {
-		return SlotmapAccess::skipfield(map)[0];
+		return SlotmapAccess::occupancy(map)[0];
 	}
 
 	static std::size_t next(const auto& map, std::size_t index, std::size_t /*end*/) {
 		index++;
-		return index + SlotmapAccess::skipfield(map)[index];
+		return index + SlotmapAccess::occupancy(map)[index];
 	}
 
 	static std::size_t prev(const auto& map, std::size_t index) {
 		index--;
-		return index - SlotmapAccess::skipfield(map)[index];
+		return index - SlotmapAccess::occupancy(map)[index];
 	}
 };
 

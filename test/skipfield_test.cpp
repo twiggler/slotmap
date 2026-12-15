@@ -1,6 +1,6 @@
 #include "test_support.hpp"
 
-#include <slotmap/detail/skipfield/skipfield.hpp>
+#include <slotmap/detail/occupancy/skipfield.hpp>
 
 #include <gtest/gtest.h>
 
@@ -18,7 +18,7 @@ using slotmap_test::testSeed;
 namespace {
 
 // Expected encoding: live slots hold 0. A run of n free slots holds n in its first slot and
-// 2, 3, ..., n in the following ones, so both ends of the run hold its length.
+// 2, 3, ..., n in the following ones, so both ends of the run hold its length. A sentinel 0 follows the last slot.
 std::vector<unsigned> expectedEncoding(const std::vector<bool>& live) {
 	std::vector<unsigned> encoding;
 	for (auto run : live | std::views::chunk_by(std::equal_to{})) {
@@ -31,6 +31,7 @@ std::vector<unsigned> expectedEncoding(const std::vector<bool>& live) {
 			encoding.insert(encoding.end(), rest.begin(), rest.end());
 		}
 	}
+	encoding.push_back(0u);
 	return encoding;
 }
 

@@ -36,15 +36,15 @@ public:
 	using value_type = T;
 	using Id = detail::Id<IdBits, GenerationBits>;
 	using Storage = typename detail::SelectStorage<Vector, T, Id, Segregating>::type;
-	using Skipfield = typename detail::SelectSkipfield<FastIterable, Vector, IdBits, GenerationBits>::type;
+	using Occupancy = typename detail::SelectOccupancy<FastIterable, Vector, IdBits, GenerationBits>::type;
 	using Allocator = typename Storage::Allocator;
 	using iterator = detail::SlotIterator<Slotmap, detail::RawAdvance>;
 	using const_iterator = detail::SlotIterator<const Slotmap, detail::RawAdvance>;
 
 	explicit Slotmap(decltype(Id::index) capacity, decltype(Id::generation) generation = 1, const Allocator& allocator = {}) :
 		_capacity(std::min(capacity, Id::limits().index)),
-		_storage(std::max(_capacity, UInt{ 1 }), allocator),                  // at least one slot, so that Id::null() has one to miss
-		_skipfield(_capacity + 1u, typename Skipfield::Allocator(allocator)), // + 1: sentinel that iterators read at top
+		_storage(std::max(_capacity, UInt{ 1 }), allocator), // at least one slot, so that Id::null() has one to miss
+		_occupancy(_capacity, typename Occupancy::Allocator(allocator)),
 		_generation(generation),
 		_top(0),
 		_freeHead(Id::limits().index),
@@ -56,7 +56,7 @@ public:
 	void clear() {
 		markUnused(0, _top);
 
-		_skipfield.clear();
+		_occupancy.clear();
 		_size = 0;
 		_top = 0;
 		_freeHead = Id::limits().index; // not below _top: no free slots to reuse, allocate from the tail.
@@ -90,13 +90,13 @@ public:
 		if (_freeHead < _top) {
 			index = _freeHead;
 			_freeHead = _storage.id(index).index;
-			_skipfield.unskip(index);
+			_occupancy.unskip(index);
 		} else {
 			if (_size == _capacity) {
 				if (Resizable && _capacity != Id::limits().index) {
 					const auto oldCapacity = _capacity;
 					_capacity = _storage.grow(); // Assume the allocator value-initializes the item.
-					_skipfield.grow(_capacity);
+					_occupancy.grow(_capacity);
 					markUnused(oldCapacity, _capacity);
 				} else
 					throw OutOfSlots();
@@ -185,14 +185,14 @@ private:
 	void doFree(Id id) {
 		auto oldFreeHead = _freeHead; // Cannot use std::swap because it is illegal to form a reference to a bit field.
 		_freeHead = id.index;
-		_skipfield.skip(id.index);
+		_occupancy.skip(id.index);
 		_storage.setId(id.index, Id::free(oldFreeHead));
 		_size--;
 	}
 
 	UInt _capacity;
 	Storage _storage;
-	SLOTMAP_NO_UNIQUE_ADDRESS Skipfield _skipfield;
+	SLOTMAP_NO_UNIQUE_ADDRESS Occupancy _occupancy;
 	UInt _generation;
 	UInt _top;
 	UInt _freeHead;

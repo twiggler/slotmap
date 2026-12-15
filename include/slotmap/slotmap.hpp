@@ -23,6 +23,8 @@ struct SlotmapFlags {
 	static constexpr auto GROW = 1u;
 	static constexpr auto SKIPFIELD = 1u << 1;
 	static constexpr auto SEGREGATE = 1u << 2;
+	// Experimental, for comparison with SKIPFIELD (see docs/benchmarks.md): tracks live slots in a bitset.
+	static constexpr auto BITSET = 1u << 3;
 };
 
 template<class T, template<class...> class Vector, unsigned IdBits = sizeof(unsigned) * CHAR_BIT, unsigned GenerationBits = IdBits / 2,
@@ -30,13 +32,14 @@ template<class T, template<class...> class Vector, unsigned IdBits = sizeof(unsi
 class Slotmap {
 public:
 	static constexpr bool Resizable = (Flags & SlotmapFlags::GROW) != 0;
-	static constexpr bool FastIterable = (Flags & SlotmapFlags::SKIPFIELD) != 0;
+	static constexpr bool FastIterable = (Flags & (SlotmapFlags::SKIPFIELD | SlotmapFlags::BITSET)) != 0;
 	static constexpr bool Segregating = (Flags & SlotmapFlags::SEGREGATE) != 0;
 
 	using value_type = T;
 	using Id = detail::Id<IdBits, GenerationBits>;
 	using Storage = typename detail::SelectStorage<Vector, T, Id, Segregating>::type;
-	using Occupancy = typename detail::SelectOccupancy<FastIterable, Vector, IdBits, GenerationBits>::type;
+	using Occupancy = typename detail::SelectOccupancy<(Flags & SlotmapFlags::SKIPFIELD) != 0, (Flags & SlotmapFlags::BITSET) != 0, Vector,
+													   IdBits, GenerationBits>::type;
 	using Allocator = typename Storage::Allocator;
 	using iterator = detail::SlotIterator<Slotmap, detail::RawAdvance>;
 	using const_iterator = detail::SlotIterator<const Slotmap, detail::RawAdvance>;
@@ -103,6 +106,7 @@ public:
 			}
 
 			index = _top++;
+			_occupancy.append(index);
 		}
 
 		_storage.setId({ index, _generation });

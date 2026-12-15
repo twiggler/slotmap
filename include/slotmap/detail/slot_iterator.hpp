@@ -1,5 +1,8 @@
 #pragma once
 
+#include "occupancy/bitset.hpp"
+#include "occupancy/skipfield.hpp"
+
 #include <compare>
 #include <cstddef>
 #include <iterator>
@@ -88,6 +91,37 @@ struct SkipAdvance {
 		index--;
 		return index - SlotmapAccess::occupancy(map)[index];
 	}
+};
+
+// Finds live slots in the bitset, a word of slots at a time.
+struct BitsetAdvance {
+	static std::size_t first(const auto& map, std::size_t end) {
+		return SlotmapAccess::occupancy(map).next(0, end);
+	}
+
+	static std::size_t next(const auto& map, std::size_t index, std::size_t end) {
+		return SlotmapAccess::occupancy(map).next(index + 1, end);
+	}
+
+	static std::size_t prev(const auto& map, std::size_t index) {
+		return SlotmapAccess::occupancy(map).prev(index);
+	}
+};
+
+// The advance that uses a slotmap's occupancy policy. Without a policy, iterators check each slot's id.
+template<class Occupancy>
+struct OccupancyAdvance {
+	using type = IdCheckAdvance;
+};
+
+template<class Vector>
+struct OccupancyAdvance<Skipfield<Vector>> {
+	using type = SkipAdvance;
+};
+
+template<class Vector>
+struct OccupancyAdvance<Bitset<Vector>> {
+	using type = BitsetAdvance;
 };
 
 // Iterator over the values of a slotmap. Map is the slotmap type, const-qualified for a const iterator. Only the

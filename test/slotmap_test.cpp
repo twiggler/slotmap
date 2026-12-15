@@ -36,7 +36,8 @@ using TestSlotmap = Slotmap<T, std::vector, 32, 16, Flags>;
 using SlotmapTypes =
 	::testing::Types<TestSlotmap<int, 0>, TestSlotmap<int, SlotmapFlags::SKIPFIELD>, TestSlotmap<int, SlotmapFlags::SEGREGATE>,
 					 TestSlotmap<int, SlotmapFlags::SKIPFIELD | SlotmapFlags::SEGREGATE>, TestSlotmap<std::string, 0>,
-					 TestSlotmap<std::string, SlotmapFlags::SKIPFIELD>,
+					 TestSlotmap<std::string, SlotmapFlags::SKIPFIELD>, TestSlotmap<int, SlotmapFlags::BITSET>,
+					 TestSlotmap<int, SlotmapFlags::BITSET | SlotmapFlags::SEGREGATE>, TestSlotmap<std::string, SlotmapFlags::BITSET>,
 					 // Wide ids, whose skipfield entries are not promoted to int: a 24-bit index (32-bit entries),
 					 // 32-bit fields (64-bit entries, see Id::UInt) and a 48-bit index (64-bit entries).
 					 Slotmap<int, std::vector, 32, 8, SlotmapFlags::SKIPFIELD>, Slotmap<int, std::vector, 64, 32, SlotmapFlags::SKIPFIELD>,
@@ -224,7 +225,7 @@ TYPED_TEST(SlotmapTest, RandomOperationSequences) {
 	std::mt19937 random(seed);
 	std::uniform_int_distribution<int> operation(0, 9);
 
-	TSlotmap slotmap(64);
+	TSlotmap slotmap(200); // more slots than one 64-bit word of a bitset covers
 	Model<TSlotmap> model;
 	std::vector<typename TSlotmap::Id> stale;
 	// Generations come from one counter that wraps. Once it has, a stale id may legitimately match a reused slot,
@@ -233,8 +234,11 @@ TYPED_TEST(SlotmapTest, RandomOperationSequences) {
 	std::size_t allocations = 0;
 
 	for (int step = 0; step < 20000 && !::testing::Test::HasFailure(); step++) {
+		// Phases that mostly push alternate with phases that mostly free, so the slotmap passes through every
+		// occupancy, from empty to full.
+		const bool filling = step / 1000 % 2 == 0;
 		const int op = operation(random);
-		if (op < 5 && model.size() < slotmap.capacity()) {
+		if (op < (filling ? 7 : 2) && model.size() < slotmap.capacity()) {
 			auto value = makeValue<T>(step);
 			auto id = slotmap.push(value);
 			model[id.index] = { id, value };
@@ -372,8 +376,9 @@ struct Element {
 template<unsigned Flags>
 using GrowSlotmap = Slotmap<Element, std::vector, 32, 16, SlotmapFlags::GROW | Flags>;
 
-using GrowSlotmapTypes = ::testing::Types<GrowSlotmap<0>, GrowSlotmap<SlotmapFlags::SKIPFIELD>, GrowSlotmap<SlotmapFlags::SEGREGATE>,
-										  GrowSlotmap<SlotmapFlags::SKIPFIELD | SlotmapFlags::SEGREGATE>>;
+using GrowSlotmapTypes =
+	::testing::Types<GrowSlotmap<0>, GrowSlotmap<SlotmapFlags::SKIPFIELD>, GrowSlotmap<SlotmapFlags::SEGREGATE>,
+					 GrowSlotmap<SlotmapFlags::SKIPFIELD | SlotmapFlags::SEGREGATE>, GrowSlotmap<SlotmapFlags::BITSET>>;
 
 template<class TSlotmap>
 class GrowSlotmapTest : public ::testing::Test {};
@@ -546,27 +551,36 @@ private:
 	}
 };
 
-TEST(Slotmap, UsesCustomAllocator) {
-	using TSlotmap = Slotmap<std::uint8_t, std::pmr::vector, 16, 8, SlotmapFlags::SKIPFIELD>;
+// Bytes that a 4-slot slotmap holding one element allocates through its allocator.
+template<unsigned Flags>
+std::size_t bytesAllocated() {
 	CountingResource resource;
-	TSlotmap slotmap(4, 1, &resource);
-	EXPECT_GT(resource.bytesAllocated, 0u);
-
+	Slotmap<std::uint8_t, std::pmr::vector, 16, 8, Flags> slotmap(4, 1, &resource);
 	auto id = slotmap.push(7);
-	ASSERT_NE(slotmap.find(id), nullptr);
-	EXPECT_EQ(*slotmap.find(id), 7);
+	EXPECT_NE(slotmap.find(id), nullptr);
+	return resource.bytesAllocated;
+}
+
+// The storage allocates through the slotmap's allocator, and so does the skipfield or bitset if there is one.
+TEST(Slotmap, UsesCustomAllocator) {
+	const auto storageOnly = bytesAllocated<0>();
+	EXPECT_GT(storageOnly, 0u);
+	EXPECT_GT(bytesAllocated<SlotmapFlags::SKIPFIELD>(), storageOnly);
+	EXPECT_GT(bytesAllocated<SlotmapFlags::BITSET>(), storageOnly);
 }
 
 TEST(Slotmap, IteratorsAreDefaultConstructible) {
 	using AggregateSlotmap = Slotmap<std::uint8_t, std::vector, 2>;
 	using SegregateSlotmap = Slotmap<std::string, std::vector, 2, 1, SlotmapFlags::SEGREGATE>;
 	using SkipfieldSlotmap = Slotmap<std::uint8_t, std::vector, 2, 1, SlotmapFlags::SKIPFIELD>;
+	using BitsetSlotmap = Slotmap<std::uint8_t, std::vector, 2, 1, SlotmapFlags::BITSET>;
 
 	static_assert(std::default_initializable<typename AggregateSlotmap::iterator>);
 	static_assert(std::default_initializable<typename Filtered<AggregateSlotmap, false>::iterator>);
 	static_assert(std::default_initializable<typename SegregateSlotmap::iterator>);
 	static_assert(std::default_initializable<typename Filtered<SegregateSlotmap, false>::iterator>);
 	static_assert(std::default_initializable<typename Filtered<SkipfieldSlotmap, true>::iterator>);
+	static_assert(std::default_initializable<typename Filtered<BitsetSlotmap, true>::iterator>);
 }
 
 } // namespace

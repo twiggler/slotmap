@@ -94,6 +94,9 @@ public:
 		}
 	}
 
+	// Slots past the ones used so far already hold 0, live.
+	void append(Index) {}
+
 	void grow(typename Vector::size_type capacity) {
 		_data.resize(capacity + 1);
 	}

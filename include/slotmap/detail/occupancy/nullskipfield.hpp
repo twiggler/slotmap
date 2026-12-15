@@ -17,6 +17,8 @@ public:
 
 	void unskip(Index) {}
 
+	void append(Index) {}
+
 	void grow(typename Vector::size_type) {}
 };
 

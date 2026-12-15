@@ -1,5 +1,6 @@
 #pragma once
 
+#include "occupancy/bitset.hpp"
 #include "occupancy/nullskipfield.hpp"
 #include "occupancy/skipfield.hpp"
 #include "storage/aggregate.hpp"
@@ -72,10 +73,13 @@ private:
 };
 
 // The occupancy policy tracks which slots are live, for iterators that skip free ones.
-template<bool UseSkipfield, template<class...> class Vector, unsigned IdBits, unsigned GenerationBits>
+template<bool UseSkipfield, bool UseBitset, template<class...> class Vector, unsigned IdBits, unsigned GenerationBits>
 struct SelectOccupancy {
+	static_assert(!(UseSkipfield && UseBitset), "SlotmapFlags::SKIPFIELD and SlotmapFlags::BITSET exclude each other");
+
 	using UInt = typename Id<IdBits, GenerationBits>::UInt;
-	using type = std::conditional_t<UseSkipfield, Skipfield<Vector<UInt>>, NullSkipfield<Vector<UInt>>>;
+	using type = std::conditional_t<UseSkipfield, Skipfield<Vector<UInt>>,
+									std::conditional_t<UseBitset, Bitset<Vector<std::uint64_t>>, NullSkipfield<Vector<UInt>>>>;
 };
 
 template<template<class...> class Vector, class T, class IdT, bool Segregate>

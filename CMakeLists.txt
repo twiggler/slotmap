@@ -10,6 +10,7 @@ include(GNUInstallDirs)
 
 option(SLOTMAP_BUILD_TESTS "Build the unit tests" ${PROJECT_IS_TOP_LEVEL})
 option(SLOTMAP_BUILD_DEMO "Build the demo" ${PROJECT_IS_TOP_LEVEL})
+option(SLOTMAP_BUILD_BENCHMARKS "Build the benchmarks (fetches Google Benchmark)" OFF)
 option(SLOTMAP_CLANG_TIDY "Run clang-tidy on slotmap's own targets" OFF)
 
 add_library(slotmap INTERFACE)
@@ -21,9 +22,16 @@ target_compile_features(slotmap INTERFACE cxx_std_23)
 
 include(cmake/SlotmapDevelopment.cmake)
 
-if(SLOTMAP_BUILD_TESTS)
+if(SLOTMAP_BUILD_TESTS OR SLOTMAP_BUILD_BENCHMARKS)
 	enable_testing()
+endif()
+
+if(SLOTMAP_BUILD_TESTS)
 	add_subdirectory(test)
+endif()
+
+if(SLOTMAP_BUILD_BENCHMARKS)
+	add_subdirectory(bench)
 endif()
 
 if(SLOTMAP_BUILD_DEMO)

@@ -73,7 +73,32 @@
 			"displayName": "Clang + clang-tidy",
 			"cacheVariables": {
 				"CMAKE_CXX_COMPILER": "clang++",
-				"SLOTMAP_CLANG_TIDY": "ON"
+				"SLOTMAP_CLANG_TIDY": "ON",
+				"SLOTMAP_BUILD_BENCHMARKS": "ON"
+			}
+		},
+		{
+			"name": "bench-gcc",
+			"inherits": "base",
+			"displayName": "Benchmarks, GCC",
+			"cacheVariables": {
+				"CMAKE_CXX_COMPILER": "g++",
+				"CMAKE_CONFIGURATION_TYPES": "Release",
+				"SLOTMAP_BUILD_TESTS": "OFF",
+				"SLOTMAP_BUILD_DEMO": "OFF",
+				"SLOTMAP_BUILD_BENCHMARKS": "ON"
+			}
+		},
+		{
+			"name": "bench-clang",
+			"inherits": "base",
+			"displayName": "Benchmarks, Clang (libstdc++)",
+			"cacheVariables": {
+				"CMAKE_CXX_COMPILER": "clang++",
+				"CMAKE_CONFIGURATION_TYPES": "Release",
+				"SLOTMAP_BUILD_TESTS": "OFF",
+				"SLOTMAP_BUILD_DEMO": "OFF",
+				"SLOTMAP_BUILD_BENCHMARKS": "ON"
 			}
 		}
 	],
@@ -132,6 +157,16 @@
 			"name": "tidy-debug",
 			"configurePreset": "tidy",
 			"configuration": "Debug"
+		},
+		{
+			"name": "bench-gcc",
+			"configurePreset": "bench-gcc",
+			"configuration": "Release"
+		},
+		{
+			"name": "bench-clang",
+			"configurePreset": "bench-clang",
+			"configuration": "Release"
 		}
 	],
 	"testPresets": [
@@ -237,6 +272,28 @@
 		{
 			"name": "asan-release",
 			"configurePreset": "asan",
+			"configuration": "Release",
+			"output": {
+				"outputOnFailure": true
+			},
+			"execution": {
+				"noTestsAction": "error"
+			}
+		},
+		{
+			"name": "bench-gcc",
+			"configurePreset": "bench-gcc",
+			"configuration": "Release",
+			"output": {
+				"outputOnFailure": true
+			},
+			"execution": {
+				"noTestsAction": "error"
+			}
+		},
+		{
+			"name": "bench-clang",
+			"configurePreset": "bench-clang",
 			"configuration": "Release",
 			"output": {
 				"outputOnFailure": true
@@ -382,6 +439,40 @@
 				{
 					"type": "build",
 					"name": "tidy-debug"
+				}
+			]
+		},
+		{
+			"name": "bench-gcc",
+			"steps": [
+				{
+					"type": "configure",
+					"name": "bench-gcc"
+				},
+				{
+					"type": "build",
+					"name": "bench-gcc"
+				},
+				{
+					"type": "test",
+					"name": "bench-gcc"
+				}
+			]
+		},
+		{
+			"name": "bench-clang",
+			"steps": [
+				{
+					"type": "configure",
+					"name": "bench-clang"
+				},
+				{
+					"type": "build",
+					"name": "bench-clang"
+				},
+				{
+					"type": "test",
+					"name": "bench-clang"
 				}
 			]
 		}

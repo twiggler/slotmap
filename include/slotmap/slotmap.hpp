@@ -171,18 +171,15 @@ private:
 
 	using UInt = typename Id::UInt;
 
-	// Slots that were never allocated (or were cleared) store an id that no key can equal: the sentinel index
-	// belongs to no slot, because the capacity is clamped below it. Freed slots store the free-list link
-	// instead, which never equals their own index. So a lookup is a single comparison, also for Id::null().
-	static constexpr Id UnusedId = Id::free(Id::limits().index);
-
 	std::size_t storageSize() const {
 		return std::max<std::size_t>(_capacity, 1);
 	}
 
+	// Slots that were never allocated (or were cleared) store an id that no key can equal. Freed slots store
+	// their free-list link, which never equals their own index.
 	void markUnused(std::size_t first, std::size_t last) {
 		for (auto index = first; index < last; index++)
-			_storage.setId(index, UnusedId);
+			_storage.setId(index, Id::free(Id::limits().index));
 	}
 
 	void doFree(Id id) {

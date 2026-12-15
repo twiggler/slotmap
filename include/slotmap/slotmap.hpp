@@ -1,5 +1,6 @@
 #pragma once
 
+#include "detail/attributes.hpp"
 #include "detail/slot_iterator.hpp"
 #include "detail/slotmap.hpp"
 
@@ -8,12 +9,6 @@
 #include <climits>
 #include <cstddef>
 #include <utility>
-
-#if defined(_MSC_VER)
-#define SLOTMAP_NO_UNIQUE_ADDRESS [[msvc::no_unique_address]]
-#else
-#define SLOTMAP_NO_UNIQUE_ADDRESS [[no_unique_address]]
-#endif
 
 namespace Twig::Container {
 

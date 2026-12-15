@@ -41,40 +41,47 @@ std::size_t pastLastLive(const std::vector<bool>& live) {
 	return static_cast<std::size_t>(live.rend() - last);
 }
 
-// Answers to every query an iterator can make: next(from, end) for every from up to end, then prev(before) for
-// every before past the first live slot.
-template<class Next, class Prev>
-std::vector<std::size_t> answers(const std::vector<bool>& live, std::size_t end, Next next, Prev prev) {
-	std::vector<std::size_t> result;
-	for (std::size_t from = 0; from <= end; from++)
-		result.push_back(next(from, end));
-	const auto firstLive = static_cast<std::size_t>(std::ranges::find(live, true) - live.begin());
-	for (auto before = firstLive + 1; before <= end; before++)
-		result.push_back(prev(before));
-	return result;
-}
+// What iterators visit: forward from the first live slot to end, then backward from end to the first live slot, and
+// one step forward from every slot the backward walk reaches. Every walk ends with end, where an iterator stops.
 
-// The answers found by checking slot by slot.
-std::vector<std::size_t> expectedAnswers(const std::vector<bool>& live, std::size_t end) {
-	const auto next = [&](std::size_t from, std::size_t until) {
-		while (from < until && !live[from])
+// The walks found by checking slot by slot.
+std::vector<std::size_t> expectedWalks(const std::vector<bool>& live, std::size_t end) {
+	const auto nextLive = [&](std::size_t from) {
+		while (from < end && !live[from])
 			from++;
 		return from;
 	};
-	const auto prev = [&](std::size_t before) {
-		do
-			before--;
-		while (!live[before]);
-		return before;
-	};
-	return answers(live, end, next, prev);
+
+	std::vector<std::size_t> walks;
+	for (auto slot = nextLive(0); slot < end; slot = nextLive(slot + 1))
+		walks.push_back(slot);
+	walks.push_back(end);
+	for (auto slot = end; slot-- > 0;)
+		if (live[slot]) {
+			walks.push_back(slot);
+			walks.push_back(nextLive(slot + 1));
+		}
+	return walks;
 }
 
+// The walks the bitset takes. At most end + 1 steps forward, so that a bitset that never reaches end fails the
+// comparison instead of looping.
 template<class Word>
-std::vector<std::size_t> actualAnswers(const ModeledBitset<Word>& state, std::size_t end) {
-	const auto next = [&](std::size_t from, std::size_t until) { return state.bitset.next(from, until); };
-	const auto prev = [&](std::size_t before) { return state.bitset.prev(before); };
-	return answers(state.live, end, next, prev);
+std::vector<std::size_t> actualWalks(const ModeledBitset<Word>& state, std::size_t end) {
+	const auto& bitset = state.bitset;
+	Twig::Container::detail::BitsetCursor cursor;
+	std::vector<std::size_t> walks{ bitset.first(cursor, end) };
+	while (walks.back() != end && walks.size() <= end)
+		walks.push_back(bitset.next(cursor, end));
+
+	const auto firstLive = static_cast<std::size_t>(std::ranges::find(state.live, true) - state.live.begin());
+	for (auto slot = end; slot > firstLive;) {
+		slot = bitset.prev(cursor, slot);
+		walks.push_back(slot);
+		auto forward = cursor;
+		walks.push_back(bitset.next(forward, end));
+	}
+	return walks;
 }
 
 // A bitset of 8-bit words in which exactly the slots set in `liveSlots` are live. It takes every slot, then frees
@@ -97,7 +104,7 @@ TEST(Bitset, ExhaustivePatterns) {
 	for (unsigned long pattern = 0; pattern < (1ul << size); pattern++) {
 		const auto state = withLiveSlots(std::bitset<size>(pattern));
 		for (auto end = pastLastLive(state.live); end <= size; end++)
-			ASSERT_EQ(actualAnswers(state, end), expectedAnswers(state.live, end))
+			ASSERT_EQ(actualWalks(state, end), expectedWalks(state.live, end))
 				<< "live slots " << std::bitset<size>(pattern) << " (slot 0 rightmost), end " << end;
 	}
 }
@@ -118,9 +125,23 @@ void expectRandomTogglesFindLiveSlots(std::size_t size) {
 			while (state.live[slot] == makeLive)
 				slot = anySlot(random);
 			state.toggle(slot);
-			ASSERT_EQ(actualAnswers(state, size), expectedAnswers(state.live, size)) << "after toggling slot " << slot;
+			ASSERT_EQ(actualWalks(state, size), expectedWalks(state.live, size)) << "after toggling slot " << slot;
 		}
 	}
+}
+
+// The cursor rereads its word at every step, so slots freed while iterating are skipped, even in the current word.
+TEST(Bitset, SkipsSlotsFreedWhileIterating) {
+	constexpr std::size_t size = 16;
+	ModeledBitset<std::uint64_t> state(size);
+	for (std::size_t slot = 0; slot < size; slot++)
+		state.toggle(slot);
+
+	Twig::Container::detail::BitsetCursor cursor;
+	ASSERT_EQ(state.bitset.first(cursor, size), 0u);
+	state.toggle(1);
+	state.toggle(2);
+	EXPECT_EQ(state.bitset.next(cursor, size), 3u);
 }
 
 TEST(Bitset, RandomTogglesWithSmallWords) {

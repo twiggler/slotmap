@@ -1,5 +1,6 @@
 #pragma once
 
+#include "attributes.hpp"
 #include "occupancy/bitset.hpp"
 #include "occupancy/skipfield.hpp"
 
@@ -30,44 +31,51 @@ struct SlotmapAccess {
 	}
 };
 
-// Advance policies decide which slots in [0, top) an iterator visits.
+// Advance policies decide which slots in [0, top) an iterator visits. What a policy keeps between steps is its
+// State, which each iterator holds.
+
+struct NoState {};
 
 // Visits every slot, including free ones.
 struct RawAdvance {
-	static std::size_t first(const auto& /*map*/, std::size_t /*end*/) {
+	using State = NoState;
+
+	static std::size_t first(const auto& /*map*/, std::size_t /*end*/, State& /*state*/) {
 		return 0;
 	}
 
-	static std::size_t next(const auto& /*map*/, std::size_t index, std::size_t /*end*/) {
+	static std::size_t next(const auto& /*map*/, std::size_t index, std::size_t /*end*/, State& /*state*/) {
 		return index + 1;
 	}
 
-	static std::size_t prev(const auto& /*map*/, std::size_t index) {
+	static std::size_t prev(const auto& /*map*/, std::size_t index, State& /*state*/) {
 		return index - 1;
 	}
 };
 
 // Visits slots whose stored id is valid, checking each slot.
 struct IdCheckAdvance {
+	using State = NoState;
+
 	static bool live(const auto& map, std::size_t index) {
 		return SlotmapAccess::storage(map).id(index).valid();
 	}
 
-	static std::size_t first(const auto& map, std::size_t end) {
+	static std::size_t first(const auto& map, std::size_t end, State& /*state*/) {
 		std::size_t index = 0;
 		while (index < end && !live(map, index))
 			index++;
 		return index;
 	}
 
-	static std::size_t next(const auto& map, std::size_t index, std::size_t end) {
+	static std::size_t next(const auto& map, std::size_t index, std::size_t end, State& /*state*/) {
 		do
 			index++;
 		while (index < end && !live(map, index));
 		return index;
 	}
 
-	static std::size_t prev(const auto& map, std::size_t index) {
+	static std::size_t prev(const auto& map, std::size_t index, State& /*state*/) {
 		do
 			index--;
 		while (!live(map, index));
@@ -78,16 +86,18 @@ struct IdCheckAdvance {
 // Jumps over runs of free slots using the skipfield, where both ends of a run hold its length.
 // The skipfield has a sentinel entry at index top, which is never part of a run.
 struct SkipAdvance {
-	static std::size_t first(const auto& map, std::size_t /*end*/) {
+	using State = NoState;
+
+	static std::size_t first(const auto& map, std::size_t /*end*/, State& /*state*/) {
 		return SlotmapAccess::occupancy(map)[0];
 	}
 
-	static std::size_t next(const auto& map, std::size_t index, std::size_t /*end*/) {
+	static std::size_t next(const auto& map, std::size_t index, std::size_t /*end*/, State& /*state*/) {
 		index++;
 		return index + SlotmapAccess::occupancy(map)[index];
 	}
 
-	static std::size_t prev(const auto& map, std::size_t index) {
+	static std::size_t prev(const auto& map, std::size_t index, State& /*state*/) {
 		index--;
 		return index - SlotmapAccess::occupancy(map)[index];
 	}
@@ -95,16 +105,18 @@ struct SkipAdvance {
 
 // Finds live slots in the bitset, a word of slots at a time.
 struct BitsetAdvance {
-	static std::size_t first(const auto& map, std::size_t end) {
-		return SlotmapAccess::occupancy(map).next(0, end);
+	using State = BitsetCursor;
+
+	static std::size_t first(const auto& map, std::size_t end, State& cursor) {
+		return SlotmapAccess::occupancy(map).first(cursor, end);
 	}
 
-	static std::size_t next(const auto& map, std::size_t index, std::size_t end) {
-		return SlotmapAccess::occupancy(map).next(index + 1, end);
+	static std::size_t next(const auto& map, std::size_t /*index*/, std::size_t end, State& cursor) {
+		return SlotmapAccess::occupancy(map).next(cursor, end);
 	}
 
-	static std::size_t prev(const auto& map, std::size_t index) {
-		return SlotmapAccess::occupancy(map).prev(index);
+	static std::size_t prev(const auto& map, std::size_t index, State& cursor) {
+		return SlotmapAccess::occupancy(map).prev(cursor, index);
 	}
 };
 
@@ -125,7 +137,8 @@ struct OccupancyAdvance<Bitset<Vector>> {
 };
 
 // Iterator over the values of a slotmap. Map is the slotmap type, const-qualified for a const iterator. Only the
-// index differs between iterators of the same range, so only it is compared.
+// index differs between iterators of the same range (the advance policy's state follows from it), so only it is
+// compared.
 //
 // Raw iteration visits every slot, so it is random access: moving n slots is index arithmetic. Iteration that skips
 // free slots is bidirectional, because how far the next live slot is depends on the slots in between.
@@ -149,16 +162,19 @@ public:
 	SlotIterator(const SlotIterator<MutableMap, Advance>& other) :
 		_map(other._map),
 		_index(other._index),
-		_end(other._end) {}
+		_end(other._end),
+		_state(other._state) {}
 
 	static SlotIterator begin(Map& map) {
 		const auto end = SlotmapAccess::top(map);
-		return SlotIterator(map, Advance::first(map, end), end);
+		SlotIterator it(map, end);
+		it._index = Advance::first(map, end, it._state);
+		return it;
 	}
 
 	static SlotIterator end(Map& map) {
 		const auto end = SlotmapAccess::top(map);
-		return SlotIterator(map, end, end);
+		return SlotIterator(map, end);
 	}
 
 	reference operator*() const {
@@ -170,7 +186,7 @@ public:
 	}
 
 	SlotIterator& operator++() {
-		_index = Advance::next(*_map, _index, _end);
+		_index = Advance::next(*_map, _index, _end, _state);
 		return *this;
 	}
 
@@ -181,7 +197,7 @@ public:
 	}
 
 	SlotIterator& operator--() {
-		_index = Advance::prev(*_map, _index);
+		_index = Advance::prev(*_map, _index, _state);
 		return *this;
 	}
 
@@ -253,14 +269,16 @@ private:
 	template<class, class>
 	friend class SlotIterator;
 
-	SlotIterator(Map& map, std::size_t index, std::size_t end) :
+	// At end; begin() then moves the iterator to its first slot.
+	SlotIterator(Map& map, std::size_t end) :
 		_map(&map),
-		_index(index),
+		_index(end),
 		_end(end) {}
 
 	Map* _map = nullptr;
 	std::size_t _index = 0;
 	std::size_t _end = 0;
+	SLOTMAP_NO_UNIQUE_ADDRESS typename Advance::State _state{};
 };
 
 } // namespace Twig::Container::detail

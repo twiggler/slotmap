@@ -93,9 +93,9 @@ public:
 		}
 	}
 
-	void grow() {
-		_data.push_back(0);
-		_data.resize(_data.capacity());
+	// Keeps one entry per slot plus the sentinel, whatever growth policy the storage's vector has.
+	void grow(typename Vector::size_type capacity) {
+		_data.resize(capacity + 1);
 	}
 
 	const_iterator begin() const {

@@ -406,6 +406,26 @@ TYPED_TEST(GrowSlotmapTest, GrowsWhenFull) {
 	} while (itemCount < slotmap.capacity());
 }
 
+// Starting from no slots, the first growth steps are the smallest, which once left the skipfield without an entry
+// for the sentinel past the last slot.
+TYPED_TEST(GrowSlotmapTest, GrowsFromZeroCapacity) {
+	using TSlotmap = TypeParam;
+	TSlotmap slotmap(0);
+	Model<TSlotmap> model;
+	std::vector<typename TSlotmap::Id> ids;
+	for (std::uint32_t n = 0; n < 20; n++) {
+		auto id = slotmap.push(n);
+		ids.push_back(id);
+		model[id.index] = { id, n };
+		expectEqualsModel(slotmap, model);
+	}
+	for (std::size_t n = 1; n < ids.size(); n += 2) {
+		slotmap.free(ids[n]);
+		model.erase(ids[n].index);
+		expectEqualsModel(slotmap, model);
+	}
+}
+
 // ---------------------------------------------------------------------------------------------------------
 // Individual behaviors.
 // ---------------------------------------------------------------------------------------------------------

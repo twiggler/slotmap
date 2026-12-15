@@ -17,7 +17,7 @@ public:
 
 	void unskip(Index) {}
 
-	void grow() {}
+	void grow(typename Vector::size_type) {}
 };
 
 } // namespace Twig::Container::detail

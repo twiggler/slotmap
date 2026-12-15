@@ -96,7 +96,7 @@ public:
 				if (Resizable && _capacity != Id::limits().index) {
 					const auto oldCapacity = _capacity;
 					_capacity = _storage.grow(); // Assume the allocator value-initializes the item.
-					_skipfield.grow();
+					_skipfield.grow(_capacity);
 					markUnused(oldCapacity, _capacity);
 				} else
 					throw OutOfSlots();

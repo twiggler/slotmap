@@ -8,8 +8,9 @@ How fast a slotmap iterates and allocates, depending on how it skips free slots.
 - **The bitset is the fastest way to skip free slots in almost every case**, and keeps allocation and deallocation
   constant time, at one bit per slot. Up to 2^14 slots it stays within 0.1–0.6 ns per live particle of the lower bound
   (a vector of only the live elements), whatever the pattern of free slots.
-- **The skipfield is never more than 3% faster than the bitset**, and often much slower. It is the slowest filter
-  when the slotmap is full, its frees and pushes cost the most, and it takes 16 or 32 bits per slot.
+- **In these patterns, the skipfield is never more than 3% faster than the bitset**, and often much slower. It is
+  the slowest filter when the slotmap is full, its frees and pushes cost the most, and it takes 16 or 32 bits per
+  slot. It wins only in far sparser slotmaps (see the notes).
 - **Checking each slot's id** needs no extra memory and allocates fastest. With GCC it iterates a full slotmap fastest.
   With unpredictable holes in a large slotmap, though, its branch mispredicts and it falls to 5–6 ns per live particle,
   five times the bitset.
@@ -95,6 +96,10 @@ The CPU ran with its default frequency scaling and boost. Of the 180 benchmarks,
 - **The bitset iterator keeps its position within the current word.** A first version recomputed it from the slot
   index at every step, so each step waited for a load whose address came from the step before. It took 1.8–2.1 ns
   per live particle at 2^14 slots, slower than the skipfield.
+- **Very sparse slotmaps favor the skipfield.** It jumps over a run of free slots at once, where the bitset reads
+  one word per 64 slots. A quick check outside these benchmarks, with 2^20 slots of particles, put the break-even at
+  about 0.1% live; at 0.01% live the skipfield was about ten times as fast per live element. The bitset's extra cost
+  is bounded by its size, though: under 4 µs per pass over 2^20 slots.
 - **A packed vector is a lower bound, not an alternative.** Keeping elements packed moves them when others are
   freed, so lookups need another indirection, and references to elements do not stay valid.
 

@@ -7,7 +7,8 @@
 namespace Twig::Container::detail {
 
 // Jump-counting skipfield: live slots hold 0; a run of n free slots holds n in its first slot and
-// 2, 3, ..., n in the following ones, so iterators can jump over a run from either end.
+// 2, 3, ..., n in the following ones, so iterators can jump over a run from either end. One more entry, past the
+// last slot, is a sentinel that is never part of a run, so iterators can read the entry after any slot.
 template<class Vector>
 class Skipfield {
 public:
@@ -15,8 +16,9 @@ public:
 	using Index = typename Vector::value_type;
 	using const_iterator = typename Vector::const_iterator;
 
+	// The + 1 is the sentinel. Stepping forward from the last slot reads the entry after it.
 	explicit Skipfield(typename Vector::size_type capacity, const Allocator& allocator = Allocator()) :
-		_data(capacity, allocator) {}
+		_data(capacity + 1, allocator) {}
 
 	void clear() {
 		std::fill(_data.begin(), _data.end(), 0);
@@ -93,9 +95,11 @@ public:
 		}
 	}
 
-	void grow() {
-		_data.push_back(0);
-		_data.resize(_data.capacity());
+	// Slots past the ones used so far already hold 0, live.
+	void append(Index) {}
+
+	void grow(typename Vector::size_type capacity) {
+		_data.resize(capacity + 1);
 	}
 
 	const_iterator begin() const {

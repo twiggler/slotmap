@@ -12,7 +12,8 @@ FetchContent_MakeAvailable(googletest)
 
 add_executable(slotmap_tests
 	slotmap_test.cpp
-	skipfield_test.cpp)
+	skipfield_test.cpp
+	bitset_test.cpp)
 target_link_libraries(slotmap_tests PRIVATE slotmap::slotmap GTest::gtest_main)
 slotmap_configure_target(slotmap_tests)
 # std::getenv is standard; MSVC's runtime deprecates it in favor of _dupenv_s.

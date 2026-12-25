@@ -36,7 +36,8 @@ using TestSlotmap = Slotmap<T, std::vector, 32, 16, Flags>;
 using SlotmapTypes =
 	::testing::Types<TestSlotmap<int, 0>, TestSlotmap<int, SlotmapFlags::SKIPFIELD>, TestSlotmap<int, SlotmapFlags::SEGREGATE>,
 					 TestSlotmap<int, SlotmapFlags::SKIPFIELD | SlotmapFlags::SEGREGATE>, TestSlotmap<std::string, 0>,
-					 TestSlotmap<std::string, SlotmapFlags::SKIPFIELD>,
+					 TestSlotmap<std::string, SlotmapFlags::SKIPFIELD>, TestSlotmap<int, SlotmapFlags::BITSET>,
+					 TestSlotmap<int, SlotmapFlags::BITSET | SlotmapFlags::SEGREGATE>, TestSlotmap<std::string, SlotmapFlags::BITSET>,
 					 // Wide ids, whose skipfield entries are not promoted to int: a 24-bit index (32-bit entries),
 					 // 32-bit fields (64-bit entries, see Id::UInt) and a 48-bit index (64-bit entries).
 					 Slotmap<int, std::vector, 32, 8, SlotmapFlags::SKIPFIELD>, Slotmap<int, std::vector, 64, 32, SlotmapFlags::SKIPFIELD>,
@@ -120,6 +121,70 @@ TYPED_TEST(SlotmapTest, DecrementSkipsFreeRun) {
 	ASSERT_EQ(*it, makeValue<T>(4));
 	--it;
 	EXPECT_EQ(*it, makeValue<T>(1));
+}
+
+// Elements may be freed during filtered iteration, the current one or ones further on; freed elements are not
+// visited. Here every element in a slot that is a multiple of 4 frees the three elements after it, and every element
+// in a slot that is a multiple of 3 frees itself, so that freed slots join runs on either side.
+TYPED_TEST(SlotmapTest, FreesWhileIterating) {
+	using TSlotmap = TypeParam;
+	using T = typename TSlotmap::value_type;
+	constexpr std::size_t count = 100;
+	TSlotmap slotmap(count);
+	std::vector<typename TSlotmap::Id> ids;
+	ids.reserve(count);
+	for (std::size_t slot = 0; slot < count; slot++)
+		ids.push_back(slotmap.push(makeValue<T>(static_cast<int>(slot))));
+
+	const auto freedBy = [&](std::size_t slot) {
+		std::vector<std::size_t> freed;
+		if (slot % 4 == 0)
+			for (auto next = slot + 1; next < std::min(slot + 4, count); next++)
+				freed.push_back(next);
+		if (slot % 3 == 0)
+			freed.push_back(slot);
+		return freed;
+	};
+
+	std::vector<std::size_t> expected;
+	std::vector<bool> isFree(count);
+	for (std::size_t slot = 0; slot < count; slot++)
+		if (!isFree[slot]) {
+			expected.push_back(slot);
+			for (auto freed : freedBy(slot))
+				isFree[freed] = true;
+		}
+
+	std::vector<std::size_t> visited;
+	for (auto& element : make_filtered(slotmap)) {
+		const auto slot = static_cast<std::size_t>(slotmap.id(element).index);
+		visited.push_back(slot);
+		for (auto freed : freedBy(slot))
+			slotmap.free(ids[freed]);
+	}
+	EXPECT_EQ(visited, expected);
+}
+
+// An iterator whose element was freed still steps to the live elements on either side; here the freed element joins
+// the runs of free slots around it into one.
+TYPED_TEST(SlotmapTest, StepsFromFreedElement) {
+	using TSlotmap = TypeParam;
+	using T = typename TSlotmap::value_type;
+	TSlotmap slotmap(10);
+	std::vector<typename TSlotmap::Id> ids;
+	ids.reserve(10);
+	for (int n = 0; n < 10; n++)
+		ids.push_back(slotmap.push(makeValue<T>(n)));
+	for (auto slot : { 2, 3, 4, 6, 7, 8 })
+		slotmap.free(ids[slot]);
+
+	auto filtered = make_filtered(slotmap);
+	auto forward = std::ranges::find(filtered, makeValue<T>(5));
+	ASSERT_NE(forward, filtered.end());
+	auto backward = forward;
+	slotmap.free(ids[5]);
+	EXPECT_EQ(*++forward, makeValue<T>(9));
+	EXPECT_EQ(*--backward, makeValue<T>(1));
 }
 
 enum class FreeBy : std::uint8_t { Id, Reference };
@@ -224,7 +289,7 @@ TYPED_TEST(SlotmapTest, RandomOperationSequences) {
 	std::mt19937 random(seed);
 	std::uniform_int_distribution<int> operation(0, 9);
 
-	TSlotmap slotmap(64);
+	TSlotmap slotmap(200); // more slots than one 64-bit word of a bitset covers
 	Model<TSlotmap> model;
 	std::vector<typename TSlotmap::Id> stale;
 	// Generations come from one counter that wraps. Once it has, a stale id may legitimately match a reused slot,
@@ -233,8 +298,11 @@ TYPED_TEST(SlotmapTest, RandomOperationSequences) {
 	std::size_t allocations = 0;
 
 	for (int step = 0; step < 20000 && !::testing::Test::HasFailure(); step++) {
+		// Phases that mostly push alternate with phases that mostly free, so the slotmap passes through every
+		// occupancy, from empty to full.
+		const bool filling = step / 1000 % 2 == 0;
 		const int op = operation(random);
-		if (op < 5 && model.size() < slotmap.capacity()) {
+		if (op < (filling ? 7 : 2) && model.size() < slotmap.capacity()) {
 			auto value = makeValue<T>(step);
 			auto id = slotmap.push(value);
 			model[id.index] = { id, value };
@@ -372,8 +440,9 @@ struct Element {
 template<unsigned Flags>
 using GrowSlotmap = Slotmap<Element, std::vector, 32, 16, SlotmapFlags::GROW | Flags>;
 
-using GrowSlotmapTypes = ::testing::Types<GrowSlotmap<0>, GrowSlotmap<SlotmapFlags::SKIPFIELD>, GrowSlotmap<SlotmapFlags::SEGREGATE>,
-										  GrowSlotmap<SlotmapFlags::SKIPFIELD | SlotmapFlags::SEGREGATE>>;
+using GrowSlotmapTypes =
+	::testing::Types<GrowSlotmap<0>, GrowSlotmap<SlotmapFlags::SKIPFIELD>, GrowSlotmap<SlotmapFlags::SEGREGATE>,
+					 GrowSlotmap<SlotmapFlags::SKIPFIELD | SlotmapFlags::SEGREGATE>, GrowSlotmap<SlotmapFlags::BITSET>>;
 
 template<class TSlotmap>
 class GrowSlotmapTest : public ::testing::Test {};
@@ -404,6 +473,26 @@ TYPED_TEST(GrowSlotmapTest, GrowsWhenFull) {
 		EXPECT_EQ(item.x, Element::Magic); // new slots are value-initialized
 		itemCount++;
 	} while (itemCount < slotmap.capacity());
+}
+
+// Starting from no slots, the first growth steps are the smallest, which once left the skipfield without an entry
+// for the sentinel past the last slot.
+TYPED_TEST(GrowSlotmapTest, GrowsFromZeroCapacity) {
+	using TSlotmap = TypeParam;
+	TSlotmap slotmap(0);
+	Model<TSlotmap> model;
+	std::vector<typename TSlotmap::Id> ids;
+	for (std::uint32_t n = 0; n < 20; n++) {
+		auto id = slotmap.push(n);
+		ids.push_back(id);
+		model[id.index] = { id, n };
+		expectEqualsModel(slotmap, model);
+	}
+	for (std::size_t n = 1; n < ids.size(); n += 2) {
+		slotmap.free(ids[n]);
+		model.erase(ids[n].index);
+		expectEqualsModel(slotmap, model);
+	}
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -526,27 +615,36 @@ private:
 	}
 };
 
-TEST(Slotmap, UsesCustomAllocator) {
-	using TSlotmap = Slotmap<std::uint8_t, std::pmr::vector, 16, 8, SlotmapFlags::SKIPFIELD>;
+// Bytes that a 4-slot slotmap holding one element allocates through its allocator.
+template<unsigned Flags>
+std::size_t bytesAllocated() {
 	CountingResource resource;
-	TSlotmap slotmap(4, 1, &resource);
-	EXPECT_GT(resource.bytesAllocated, 0u);
-
+	Slotmap<std::uint8_t, std::pmr::vector, 16, 8, Flags> slotmap(4, 1, &resource);
 	auto id = slotmap.push(7);
-	ASSERT_NE(slotmap.find(id), nullptr);
-	EXPECT_EQ(*slotmap.find(id), 7);
+	EXPECT_NE(slotmap.find(id), nullptr);
+	return resource.bytesAllocated;
+}
+
+// The storage allocates through the slotmap's allocator, and so does the skipfield or bitset if there is one.
+TEST(Slotmap, UsesCustomAllocator) {
+	const auto storageOnly = bytesAllocated<0>();
+	EXPECT_GT(storageOnly, 0u);
+	EXPECT_GT(bytesAllocated<SlotmapFlags::SKIPFIELD>(), storageOnly);
+	EXPECT_GT(bytesAllocated<SlotmapFlags::BITSET>(), storageOnly);
 }
 
 TEST(Slotmap, IteratorsAreDefaultConstructible) {
 	using AggregateSlotmap = Slotmap<std::uint8_t, std::vector, 2>;
 	using SegregateSlotmap = Slotmap<std::string, std::vector, 2, 1, SlotmapFlags::SEGREGATE>;
 	using SkipfieldSlotmap = Slotmap<std::uint8_t, std::vector, 2, 1, SlotmapFlags::SKIPFIELD>;
+	using BitsetSlotmap = Slotmap<std::uint8_t, std::vector, 2, 1, SlotmapFlags::BITSET>;
 
 	static_assert(std::default_initializable<typename AggregateSlotmap::iterator>);
 	static_assert(std::default_initializable<typename Filtered<AggregateSlotmap, false>::iterator>);
 	static_assert(std::default_initializable<typename SegregateSlotmap::iterator>);
 	static_assert(std::default_initializable<typename Filtered<SegregateSlotmap, false>::iterator>);
 	static_assert(std::default_initializable<typename Filtered<SkipfieldSlotmap, true>::iterator>);
+	static_assert(std::default_initializable<typename Filtered<BitsetSlotmap, true>::iterator>);
 }
 
 } // namespace

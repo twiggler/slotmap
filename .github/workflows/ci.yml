@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        preset: [gcc, clang-libcxx, asan, tidy]
+        preset: [gcc, clang-libcxx, asan, tidy, bench-gcc]
     steps:
       - uses: actions/checkout@v7.0.1
         with:

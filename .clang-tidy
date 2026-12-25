@@ -19,6 +19,8 @@ HeaderFilterRegex: '.*/(include/slotmap|test|bench|demo)/.*'
 ExcludeHeaderFilterRegex: '.*/_deps/.*'
 
 CheckOptions:
+  # Google Benchmark declares its API in headers that are meant to be included through benchmark/benchmark.h.
+  misc-include-cleaner.IgnoreHeaders: 'benchmark/.*'
   readability-identifier-naming.ClassCase: CamelCase
   readability-identifier-naming.StructCase: CamelCase
   readability-identifier-naming.EnumCase: CamelCase

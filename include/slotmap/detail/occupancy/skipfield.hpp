@@ -16,6 +16,7 @@ public:
 	using Index = typename Vector::value_type;
 	using const_iterator = typename Vector::const_iterator;
 
+	// The + 1 is the sentinel. Stepping forward from the last slot reads the entry after it.
 	explicit Skipfield(typename Vector::size_type capacity, const Allocator& allocator = Allocator()) :
 		_data(capacity + 1, allocator) {}
 

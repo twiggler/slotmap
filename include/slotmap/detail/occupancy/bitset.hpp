@@ -9,15 +9,15 @@
 
 namespace Twig::Container::detail {
 
-// Where an iterator over a bitset is: the word that holds its slot, and the live slots after it in that word.
-// Within a word, the next live slot follows from these alone, without waiting for the position of the current one.
+// An iterator's position in a bitset. next() takes the following live slot in the word straight from `after`,
+// and loads the next words only once `after` runs out.
 struct BitsetCursor {
-	std::size_t word = 0;
-	std::uint64_t after = 0;
+	std::size_t word = 0;    // index of the word that holds the current slot
+	std::uint64_t after = 0; // the live slots in that word after the current one
 };
 
-// One bit per slot, set while the slot is live. Freeing or reusing a slot changes only its bit, where the skipfield
-// rewrites the run of free slots around it, and iterators find live slots a whole word at a time.
+// One bit per slot, set while the slot is live. Freeing or reusing a slot changes only its bit, and iterators find
+// live slots a whole word at a time.
 template<class Vector>
 class Bitset {
 public:

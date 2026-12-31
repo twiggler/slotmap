@@ -88,7 +88,7 @@ public:
 		if (_freeHead < _top) {
 			index = _freeHead;
 			_freeHead = _storage.id(index).index;
-			_occupancy.unskip(index);
+			_occupancy.reuse(index);
 		} else {
 			if (_size == _capacity) {
 				if (Resizable && _capacity != Id::limits().index) {
@@ -184,7 +184,7 @@ private:
 	void doFree(Id id) {
 		auto oldFreeHead = _freeHead; // Cannot use std::swap because it is illegal to form a reference to a bit field.
 		_freeHead = id.index;
-		_occupancy.skip(id.index);
+		_occupancy.free(id.index);
 		_storage.setId(id.index, Id::free(oldFreeHead));
 		_size--;
 	}

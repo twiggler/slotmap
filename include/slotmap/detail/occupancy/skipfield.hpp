@@ -24,7 +24,7 @@ public:
 		std::fill(_data.begin(), _data.end(), 0);
 	}
 
-	void skip(Index index) {
+	void free(Index index) {
 		const unsigned char leftBlock = index && _data[index - 1];
 		const unsigned char rightBlock = index < _data.size() - 1 && _data[index + 1];
 
@@ -58,7 +58,7 @@ public:
 		}
 	}
 
-	void unskip(Index index) {
+	void reuse(Index index) {
 		const unsigned char leftBlock = index && _data[index - 1];
 		const unsigned char rightBlock = index < _data.size() - 1 && _data[index + 1];
 

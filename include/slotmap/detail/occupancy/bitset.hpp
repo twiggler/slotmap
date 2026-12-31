@@ -32,19 +32,19 @@ public:
 		std::ranges::fill(_words, Word{ 0 });
 	}
 
-	// The slot was freed.
-	void skip(std::size_t index) {
+	// The element in the slot was freed.
+	void free(std::size_t index) {
 		_words[index / WordBits] &= static_cast<Word>(~bit(index));
 	}
 
-	// The freed slot was reused.
-	void unskip(std::size_t index) {
+	// A freed slot was taken again.
+	void reuse(std::size_t index) {
 		_words[index / WordBits] |= bit(index);
 	}
 
-	// The slot, past all slots used so far, was taken.
+	// A slot past all slots used so far was taken.
 	void append(std::size_t index) {
-		unskip(index);
+		_words[index / WordBits] |= bit(index);
 	}
 
 	void grow(std::size_t capacity) {

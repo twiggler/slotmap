@@ -26,9 +26,9 @@ struct ModeledBitset {
 	void toggle(std::size_t slot) {
 		live[slot] = !live[slot];
 		if (live[slot])
-			bitset.unskip(slot);
+			bitset.reuse(slot);
 		else
-			bitset.skip(slot);
+			bitset.free(slot);
 	}
 
 	Twig::Container::detail::Bitset<std::vector<Word>> bitset;

@@ -44,9 +44,9 @@ struct ModeledSkipfield {
 	void toggle(std::size_t slot) {
 		live[slot] = !live[slot];
 		if (live[slot])
-			skipfield.unskip(static_cast<unsigned>(slot));
+			skipfield.reuse(static_cast<unsigned>(slot));
 		else
-			skipfield.skip(static_cast<unsigned>(slot));
+			skipfield.free(static_cast<unsigned>(slot));
 	}
 
 	std::vector<unsigned> encoding() const {
@@ -69,7 +69,7 @@ ModeledSkipfield withFreeSlots(const std::bitset<Size>& freeSlots) {
 
 // The skipfield's state is just its pattern of free and live slots (checked after every step), and each operation
 // toggles one slot. So testing every possible single toggle from every pattern covers every sequence of operations.
-// Ten slots suffice because skip() and unskip() only look at the runs next to the toggled slot.
+// Ten slots suffice because free() and reuse() only look at the runs next to the toggled slot.
 TEST(Skipfield, ExhaustiveToggles) {
 	constexpr std::size_t size = 10;
 	// Every number below 2^size, read as bits, is one pattern of free slots.

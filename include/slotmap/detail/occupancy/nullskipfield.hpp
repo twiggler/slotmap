@@ -13,9 +13,9 @@ public:
 
 	void clear() {}
 
-	void skip(Index) {}
+	void free(Index) {}
 
-	void unskip(Index) {}
+	void reuse(Index) {}
 
 	void append(Index) {}
 

@@ -13,11 +13,13 @@ public:
 
 	void clear() {}
 
-	void skip(Index) {}
+	void free(Index) {}
 
-	void unskip(Index) {}
+	void reuse(Index) {}
 
-	void grow() {}
+	void append(Index) {}
+
+	void grow(typename Vector::size_type) {}
 };
 
 } // namespace Twig::Container::detail

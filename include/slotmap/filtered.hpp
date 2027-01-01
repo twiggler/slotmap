@@ -9,13 +9,16 @@
 namespace Twig::Container {
 
 // View over the allocated slots of a slotmap, skipping free ones. Jumps over runs of free slots when the
-// slotmap has a skipfield, and checks each slot otherwise.
+// slotmap has a skipfield, scans a word of slots at a time when it has a bitset, and checks each slot otherwise.
 template<class TSlotmap, bool FastIterable = TSlotmap::FastIterable>
 class Filtered : public std::ranges::view_interface<Filtered<TSlotmap, FastIterable>> {
-	static_assert(!FastIterable || TSlotmap::FastIterable, "fast iteration needs a slotmap with SlotmapFlags::SKIPFIELD");
+	static_assert(!FastIterable || TSlotmap::FastIterable, "fast iteration needs a slotmap with SlotmapFlags::SKIPFIELD or BITSET");
+
+	using Advance =
+		std::conditional_t<FastIterable, typename detail::OccupancyAdvance<typename TSlotmap::Occupancy>::type, detail::IdCheckAdvance>;
 
 public:
-	using iterator = detail::SlotIterator<TSlotmap, std::conditional_t<FastIterable, detail::SkipAdvance, detail::IdCheckAdvance>>;
+	using iterator = detail::SlotIterator<TSlotmap, Advance>;
 	using const_iterator = iterator;
 
 	Filtered() = default;

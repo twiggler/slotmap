@@ -1,6 +1,6 @@
 #include "test_support.hpp"
 
-#include <slotmap/detail/skipfield/skipfield.hpp>
+#include <slotmap/detail/occupancy/skipfield.hpp>
 
 #include <gtest/gtest.h>
 
@@ -18,7 +18,7 @@ using slotmap_test::testSeed;
 namespace {
 
 // Expected encoding: live slots hold 0. A run of n free slots holds n in its first slot and
-// 2, 3, ..., n in the following ones, so both ends of the run hold its length.
+// 2, 3, ..., n in the following ones, so both ends of the run hold its length. A sentinel 0 follows the last slot.
 std::vector<unsigned> expectedEncoding(const std::vector<bool>& live) {
 	std::vector<unsigned> encoding;
 	for (auto run : live | std::views::chunk_by(std::equal_to{})) {
@@ -31,6 +31,7 @@ std::vector<unsigned> expectedEncoding(const std::vector<bool>& live) {
 			encoding.insert(encoding.end(), rest.begin(), rest.end());
 		}
 	}
+	encoding.push_back(0u);
 	return encoding;
 }
 
@@ -43,9 +44,9 @@ struct ModeledSkipfield {
 	void toggle(std::size_t slot) {
 		live[slot] = !live[slot];
 		if (live[slot])
-			skipfield.unskip(static_cast<unsigned>(slot));
+			skipfield.reuse(static_cast<unsigned>(slot));
 		else
-			skipfield.skip(static_cast<unsigned>(slot));
+			skipfield.free(static_cast<unsigned>(slot));
 	}
 
 	std::vector<unsigned> encoding() const {
@@ -68,7 +69,7 @@ ModeledSkipfield withFreeSlots(const std::bitset<Size>& freeSlots) {
 
 // The skipfield's state is just its pattern of free and live slots (checked after every step), and each operation
 // toggles one slot. So testing every possible single toggle from every pattern covers every sequence of operations.
-// Ten slots suffice because skip() and unskip() only look at the runs next to the toggled slot.
+// Ten slots suffice because free() and reuse() only look at the runs next to the toggled slot.
 TEST(Skipfield, ExhaustiveToggles) {
 	constexpr std::size_t size = 10;
 	// Every number below 2^size, read as bits, is one pattern of free slots.

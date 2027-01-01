@@ -51,8 +51,8 @@ public:
 		_words.resize(wordCount(capacity));
 	}
 
-	// Moves the cursor to the first live slot and returns it, or end if there is none. Every slot from end on must
-	// be free.
+	// Moves the cursor to the first live slot and returns the slot's index, or end if there is none. Every slot from
+	// end on must be free.
 	std::size_t first(BitsetCursor& cursor, std::size_t end) const {
 		if (end == 0)
 			return end;
@@ -60,8 +60,8 @@ public:
 		return next(cursor, end);
 	}
 
-	// Moves the cursor to the next live slot and returns it, or end if there is none. Slots freed since the cursor
-	// last moved are skipped; whether slots taken since then are visited depends on where they are.
+	// Moves the cursor to the next live slot and returns the slot's index, or end if there is none. Slots freed since
+	// the cursor last moved are skipped; whether slots taken since then are visited depends on where they are.
 	std::size_t next(BitsetCursor& cursor, std::size_t end) const {
 		// The vector's size bounds the last word too, which shows GCC that the loop below stays within the vector;
 		// otherwise, once it has inlined a small slotmap, it warns (-Warray-bounds).
@@ -76,7 +76,7 @@ public:
 		return cursor.word * WordBits + static_cast<std::size_t>(std::countr_zero(bits));
 	}
 
-	// Moves the cursor to the last live slot before `before` and returns it. There must be one.
+	// Moves the cursor to the last live slot before `before` and returns the slot's index. There must be one.
 	std::size_t prev(BitsetCursor& cursor, std::size_t before) const {
 		const auto last = before - 1;
 		cursor.word = last / WordBits;
